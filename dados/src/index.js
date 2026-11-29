@@ -3465,12 +3465,15 @@ Código: *${roleCode}*`,
       if (!isUserWhitelisted(sender, 'antilinkcanal')) {
         let foundChannelLink = false;
         try {
-          if (budy2.includes('whatsapp.com/channel/')) {
+          // Formatos: whatsapp.com/channel/<id>[/<post>] e o novo whatsapp.com/channel_status/<id>/<n>
+          const canalRegex = /(?:whatsapp\.com|wa\.me)\/channel(?:_status)?\b/i;
+          const previewUrl = `${info.message?.extendedTextMessage?.matchedText || ''} ${info.message?.extendedTextMessage?.canonicalUrl || ''}`;
+          if (canalRegex.test(budy2) || canalRegex.test(previewUrl)) {
             foundChannelLink = true;
           }
           if (!foundChannelLink && info.message?.requestPaymentMessage) {
             const paymentText = info.message.requestPaymentMessage?.noteMessage?.extendedTextMessage?.text || '';
-            if (paymentText.includes('whatsapp.com/channel/')) {
+            if (canalRegex.test(paymentText)) {
               foundChannelLink = true;
             }
           }
