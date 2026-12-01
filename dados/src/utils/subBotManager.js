@@ -1,4 +1,5 @@
 import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, makeCacheableSignalKeyStore } from '@whiskeysockets/baileys';
+import { versaoSegura } from './versaoMinimaWA.js';
 
 import { Boom } from '@hapi/boom';
 import NodeCache from 'node-cache';
@@ -22,12 +23,13 @@ async function fetchBaileysVersionFromGitHub() {
             timeout: 120000
         });
         return {
-            version: response.data.version
+            version: versaoSegura(response.data.version)
         };
     } catch (error) {
         console.error('❌ Erro ao buscar versão do Baileys do GitHub, usando função fetchLatestBaileysVersion como fallback:', error.message);
 
-        return await fetchLatestBaileysVersion();
+        const r = await fetchLatestBaileysVersion();
+        return { ...r, version: versaoSegura(r.version) };
     }
 }
 
