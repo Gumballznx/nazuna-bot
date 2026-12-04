@@ -1,4 +1,5 @@
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, makeCacheableSignalKeyStore } from '@whiskeysockets/baileys';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion, makeCacheableSignalKeyStore } from '@whiskeysockets/baileys';
+import { resolveWaVersion, applyOfflineCatchupFix } from './waConnectionFixes.js';
 import { versaoSegura } from './versaoMinimaWA.js';
 
 import { Boom } from '@hapi/boom';
@@ -127,7 +128,8 @@ async function initializeSubBot(botId, phoneNumber, ownerNumber, generatePairing
         const { config, dirs } = createSubBotConfig(botId, phoneNumber, ownerNumber);
 
         const { state, saveCreds } = await useMultiFileAuthState(dirs.authDir, makeCacheableSignalKeyStore);
-        const version = [2, 3000, 1030831524];
+        // Antes era fixa em 2.3000.1030831524 (mais antiga que a recusada pelo WhatsApp em 30/11–01/12/2026 → 405)
+        const version = versaoSegura(await resolveWaVersion({ fetchLatestWaWebVersion, fetchLatestBaileysVersion }, () => {}));
 
         const msgRetryCounterCache = new NodeCache();
 
@@ -177,6 +179,7 @@ async function initializeSubBot(botId, phoneNumber, ownerNumber, generatePairing
             }
         }
 
+        applyOfflineCatchupFix(sock);
         sock.ev.on('creds.update', saveCreds);
 
         sock.ev.on('connection.update', async (update) => {

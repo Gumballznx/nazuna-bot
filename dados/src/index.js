@@ -3183,7 +3183,7 @@ Código: *${roleCode}*`,
             const imageBuffer = await getFileBuffer(mediaInfo.media, 'image');
             const mediaURL = await upload(imageBuffer, true);
             if (mediaURL) {
-              const apiResponse = await axios.get(`https://nsfw-demo.sashido.io/api/image/classify?url=${encodeURIComponent(mediaURL)}`);
+              const apiResponse = await axios.get(`https://nsfw-demo.sashido.io/api/image/classify?url=${encodeURIComponent(mediaURL)}`, { timeout: 20000 });
               let scores = {
                 Porn: 0,
                 Hentai: 0

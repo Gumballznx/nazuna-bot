@@ -1,4 +1,5 @@
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, Browsers } from '@whiskeysockets/baileys';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion, makeCacheableSignalKeyStore, Browsers } from '@whiskeysockets/baileys';
+import { resolveWaVersion, applyOfflineCatchupFix } from './utils/waConnectionFixes.js';
 import { versaoSegura } from './utils/versaoMinimaWA.js';
 import { Boom } from '@hapi/boom';
 import NodeCache from 'node-cache';
@@ -145,7 +146,20 @@ class MessageQueue {
         const { message, processor, resolve, reject } = item;
 
         try {
-            const result = await processor(message);
+            // Uma mensagem que trava (API sem resposta, download preso...) não pode parar a fila para sempre:
+            // depois do limite a fila segue para a próxima; o processamento lento continua em segundo plano.
+            const LIMITE_MS = 60000;
+            let timer;
+            const result = await Promise.race([
+                Promise.resolve().then(() => processor(message)),
+                new Promise(res => {
+                    timer = setTimeout(() => {
+                        const chat = message?.key?.remoteJid || message?.messages?.[0]?.key?.remoteJid || '?';
+                        console.warn(`⏱️ [MessageQueue] Mensagem ${item.id} (${chat}) passou de ${LIMITE_MS / 1000}s; seguindo para a próxima.`);
+                        res(undefined);
+                    }, LIMITE_MS);
+                })
+            ]).finally(() => clearTimeout(timer));
             resolve(result);
             return result;
         } catch (error) {
@@ -1120,7 +1134,8 @@ async function createBotSocket(authDir) {
             signalRepository
         } = await useMultiFileAuthState(authDir, makeCacheableSignalKeyStore);
 
-        const { version: versaoLista } = await fetchLatestBaileysVersion();
+        // Versão AO VIVO do WhatsApp Web (reserva: GitHub do Baileys), nunca abaixo da versão mínima
+        const versaoLista = await resolveWaVersion({ fetchLatestWaWebVersion, fetchLatestBaileysVersion }, () => {});
         const version = versaoSegura(versaoLista);
         console.log(`📱 Usando versão do WhatsApp: ${version.join('.')}`);
 
@@ -1143,6 +1158,9 @@ async function createBotSocket(authDir) {
             signalRepository,
             logger
         });
+
+        // Continua pedindo os lotes de mensagens pendentes até o fim (senão o bot fica "online" sem receber nada)
+        applyOfflineCatchupFix(NazunaSock);
 
         NazunaSock.ev.on('creds.update', saveCreds);
 
@@ -1450,7 +1468,7 @@ async function createBotSocket(authDir) {
                     if (!NazunaSock || !NazunaSock.user?.id) return;
                     try {
 
-                        await NazunaSock.presenceSubscribe(NazunaSock.user.id).catch(() => {});
+                        await NazunaSock.presenceSubscribe(NazunaSock.user.id);
                     } catch (e) {
                         const errStr = String(e);
                         if (errStr.includes('Connection Closed') || errStr.includes('closed') || errStr.includes('not opened')) {
