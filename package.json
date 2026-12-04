@@ -41,7 +41,7 @@
   "license": "ISC",
   "dependencies": {
     "@hapi/boom": "^10.0.1",
-    "@whiskeysockets/baileys": "^7.0.0-rc.9",
+    "@whiskeysockets/baileys": "^7.0.2",
     "archiver": "^7.0.1",
     "axios": "^1.13.2",
     "fg-senna": "^0.0.9",
