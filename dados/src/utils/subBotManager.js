@@ -9,6 +9,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import axios from 'axios';
+import { subBotShouldStayQuiet } from './subbotMute.js';
 import { buildUserId, getLidFromJidCached, getUserName } from './helpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -250,6 +251,9 @@ async function initializeSubBot(botId, phoneNumber, ownerNumber, generatePairing
                     if (!info || !info.message || !info.key?.remoteJid) continue;
 
                     if (info.key.fromMe) continue;
+
+                    // Principal online e no grupo: o sub-bot fica mudo ali (evita respostas duplicadas)
+                    if (await subBotShouldStayQuiet(info.key.remoteJid)) continue;
 
                     console.log(`📨 Sub-bot ${botId} processando mensagem de ${info.key.remoteJid}`);
 

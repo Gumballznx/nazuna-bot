@@ -1185,6 +1185,7 @@ async function createBotSocket(authDir) {
             signalRepository,
             logger
         });
+        global.__nazuMainSock = NazunaSock; // usado pelos sub-bots para ficarem mudos onde o principal já responde
 
         // Continua pedindo os lotes de mensagens pendentes até o fim (senão o bot fica "online" sem receber nada)
         applyOfflineCatchupFix(NazunaSock);
