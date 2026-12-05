@@ -371,6 +371,32 @@ const ask = (question) => {
     }));
 };
 
+// O creds.json guarda a identidade do bot. Se o processo sair no meio da gravação ele fica vazio e o bot perde o login.
+// Mantemos uma cópia (creds.json.bak) a cada gravação válida e restauramos sozinhos se o arquivo estiver vazio/corrompido.
+async function restoreCredsIfBroken(authDir) {
+    const f = path.join(authDir, 'creds.json');
+    try {
+        try {
+            const t = await fs.readFile(f, 'utf8');
+            if (t.trim()) { JSON.parse(t); return; }
+        } catch {}
+        const b = await fs.readFile(f + '.bak', 'utf8');
+        JSON.parse(b);
+        await fs.writeFile(f, b);
+        console.log('🛟 creds.json estava vazio/corrompido: restaurado da cópia de segurança (creds.json.bak).');
+    } catch {}
+}
+
+async function backupCreds(authDir) {
+    const f = path.join(authDir, 'creds.json');
+    try {
+        const t = await fs.readFile(f, 'utf8');
+        JSON.parse(t);
+        await fs.writeFile(f + '.bak.tmp', t);
+        await fs.rename(f + '.bak.tmp', f + '.bak');
+    } catch {}
+}
+
 async function clearAuthDir() {
     try {
         await fs.rm(AUTH_DIR, {
@@ -1128,6 +1154,7 @@ async function createBotSocket(authDir) {
     try {
         await fs.mkdir(path.join(DATABASE_DIR, 'grupos'), { recursive: true });
         await fs.mkdir(authDir, { recursive: true });
+        await restoreCredsIfBroken(authDir);
         const {
             state,
             saveCreds,
@@ -1162,7 +1189,7 @@ async function createBotSocket(authDir) {
         // Continua pedindo os lotes de mensagens pendentes até o fim (senão o bot fica "online" sem receber nada)
         applyOfflineCatchupFix(NazunaSock);
 
-        NazunaSock.ev.on('creds.update', saveCreds);
+        NazunaSock.ev.on('creds.update', async () => { await saveCreds(); await backupCreds(authDir); });
 
         // Proteção central das marcações: se algum identificador vier com o sufixo do aparelho
         // ("5511...:0@s.whatsapp.net"), o texto mostrava "@5511...:0" e a marcação ficava sem efeito.
@@ -1468,7 +1495,9 @@ async function createBotSocket(authDir) {
                     if (!NazunaSock || !NazunaSock.user?.id) return;
                     try {
 
-                        await NazunaSock.presenceSubscribe(NazunaSock.user.id);
+                        // Só mantém a conexão ativa. NÃO reconecta aqui: quem reconecta é o connection.update.
+                        // (Já tentamos reconectar daqui e isso criava um 2º socket com as mesmas credenciais → erro 440.)
+                        await NazunaSock.presenceSubscribe(NazunaSock.user.id).catch(() => {});
                     } catch (e) {
                         const errStr = String(e);
                         if (errStr.includes('Connection Closed') || errStr.includes('closed') || errStr.includes('not opened')) {
@@ -1657,6 +1686,8 @@ async function createBotSocket(authDir) {
 
                 if (reason === DisconnectReason.connectionReplaced) {
                     console.log('⚠️ Conexão substituída por outra instância. Não reconectando para evitar conflito.');
+                    // Espera as gravações de credenciais em andamento terminarem (sair no meio deixava o creds.json vazio)
+                    await new Promise(r => setTimeout(r, 3000));
                     process.exit(0);
                 }
 
