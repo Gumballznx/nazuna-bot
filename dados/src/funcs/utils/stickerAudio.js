@@ -304,10 +304,10 @@ async function convertFileToWebp(tmpIn, ext, {
       ], { timeout: 45000 });
       outBuffer = await fs.readFile(tmpOut);
     } else {
-      const MAX_BYTES = 480 * 1024;
+      const MAX_BYTES = 900 * 1024;
       const clampedStart = Math.max(0, startSeconds || 0);
       const dur = Math.min(10, Math.max(1, maxDuration || 10));
-      // compression_level 2 avoids ~11s/pass CPU stalls on libwebp_anim while keeping size well under 480 KB
+      // compression_level 2 avoids ~11s/pass CPU stalls on libwebp_anim while keeping size under MAX_BYTES (900 KB)
       // mantém a duração pedida (até 10 s) e baixa qualidade/fps antes de cortar o tempo
       const steps = [
         { q: 38, fps: 12, t: dur, cl: 2 },
