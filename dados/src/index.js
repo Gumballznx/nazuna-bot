@@ -23614,7 +23614,7 @@ ${prefix}togglecmdvip premium_ia off`);
                 packname: parsed.packname,
                 author: parsed.author,
                 startSeconds: parsed.startSeconds,
-                maxVideoSeconds: 5,
+                maxVideoSeconds: 10,
                 extractAudio: false
               });
               await stickerAudio.sendAudioSticker(nazu, from, {
@@ -23632,8 +23632,8 @@ ${prefix}togglecmdvip premium_ia off`);
               author: parsed.author,
               startSeconds: parsed.startSeconds,
               endSeconds: parsed.endSeconds,
-              maxVideoSeconds: 5,
-              maxAudioSeconds: 5,
+              maxVideoSeconds: 10,
+              maxAudioSeconds: 10,
               extractAudio: true
             });
 

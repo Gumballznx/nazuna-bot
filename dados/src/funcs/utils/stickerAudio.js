@@ -281,7 +281,7 @@ async function convertFileToWebp(tmpIn, ext, {
   packname = '',
   author = '',
   startSeconds = 0,
-  maxDuration = 5
+  maxDuration = 10
 } = {}) {
   const tmpOut = createTempPath('webp');
   try {
@@ -306,13 +306,16 @@ async function convertFileToWebp(tmpIn, ext, {
     } else {
       const MAX_BYTES = 480 * 1024;
       const clampedStart = Math.max(0, startSeconds || 0);
-      const dur = Math.min(6, Math.max(1, maxDuration || 5));
+      const dur = Math.min(10, Math.max(1, maxDuration || 10));
       // compression_level 2 avoids ~11s/pass CPU stalls on libwebp_anim while keeping size well under 480 KB
+      // mantém a duração pedida (até 10 s) e baixa qualidade/fps antes de cortar o tempo
       const steps = [
         { q: 38, fps: 12, t: dur, cl: 2 },
-        { q: 24, fps: 10, t: dur, cl: 2 },
-        { q: 14, fps: 8, t: Math.min(dur, 4), cl: 1 },
-        { q: 8, fps: 6, t: Math.min(dur, 3), cl: 1 }
+        { q: 28, fps: 10, t: dur, cl: 2 },
+        { q: 18, fps: 8, t: dur, cl: 2 },
+        { q: 10, fps: 8, t: dur, cl: 1 },
+        { q: 8, fps: 6, t: Math.min(dur, 6), cl: 1 },
+        { q: 6, fps: 5, t: Math.min(dur, 4), cl: 1 }
       ];
       for (const step of steps) {
         const args = ['-y'];
@@ -348,7 +351,7 @@ export async function buildStickerWebp(mediaBuffer, {
   packname = '',
   author = '',
   startSeconds = 0,
-  maxDuration = 5
+  maxDuration = 10
 } = {}) {
   const ext = detectFileExtension(mediaBuffer, isVideo ? 'mp4' : 'jpg');
 
@@ -475,8 +478,8 @@ export async function prepareVideoStickerAssets(videoBuffer, {
   author = '',
   startSeconds = 0,
   endSeconds = 0,
-  maxVideoSeconds = 5,
-  maxAudioSeconds = 5,
+  maxVideoSeconds = 10,
+  maxAudioSeconds = 10,
   extractAudio = true,
   forceSquare = false
 } = {}) {
@@ -678,7 +681,7 @@ export async function sendAudioSticker(sock, jid, {
       packname,
       author,
       startSeconds,
-      maxDuration: Math.min(5, maxAudioSeconds)
+      maxDuration: Math.min(10, maxAudioSeconds)
     }),
     preConvertedAudio || buildStickerAudioOgg(audioBuffer, {
       startSeconds,
