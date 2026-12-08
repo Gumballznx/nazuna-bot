@@ -1177,7 +1177,7 @@ async function createBotSocket(authDir) {
             connectTimeoutMs: 180000,
             retryRequestDelayMs: 10000,
             qrTimeout: 180000,
-            keepAliveIntervalMs: 30_000,
+            keepAliveIntervalMs: 15_000, // TESTE: era 30_000 (quedas 408 de "tempo esgotado" a cada 10-20 min)
             defaultQueryTimeoutMs: 60_000,
             msgRetryCounterCache,
             cachedGroupMetadata: async (jid) => getCachedGroupMeta(jid),
@@ -1198,7 +1198,19 @@ async function createBotSocket(authDir) {
             const rawSendMessage = NazunaSock.sendMessage.bind(NazunaSock);
             const limparJid = j => (typeof j === 'string' ? j.replace(/:\d+@/, '@') : j);
             const limparTexto = t => (typeof t === 'string' ? t.replace(/@(\d{6,16}):\d+(?!\d)/g, '@$1') : t);
-            NazunaSock.sendMessage = (jid, content, ...rest) => {
+            NazunaSock.__rawSendMessage = rawSendMessage;
+            // "Connection Closed" (428) = a mensagem NÃO chegou a ser enviada (o socket já estava fechado). Nesse caso é seguro
+            // esperar a reconexão e tentar de novo. Timeouts (408) ficam de fora de propósito: a mensagem pode ter saído (duplicaria).
+            const ehConexaoFechada = e => /Connection Closed/i.test(String(e?.message || '')) || e?.output?.statusCode === 428;
+            const esperarConexaoAberta = async (maxMs) => {
+                const fim = Date.now() + maxMs;
+                while (Date.now() < fim) {
+                    if (global.__nazuConnOpen === true && global.__nazuMainSock?.user?.id) return true;
+                    await new Promise(r => setTimeout(r, 500));
+                }
+                return false;
+            };
+            NazunaSock.sendMessage = async (jid, content, ...rest) => {
                 try {
                     if (content && typeof content === 'object') {
                         if ('text' in content) content.text = limparTexto(content.text);
@@ -1208,7 +1220,19 @@ async function createBotSocket(authDir) {
                         if (ci && Array.isArray(ci.mentionedJid)) ci.mentionedJid = [...new Set(ci.mentionedJid.map(limparJid))];
                     }
                 } catch (_) {}
-                return rawSendMessage(jid, content, ...rest);
+                const MAX_TENTATIVAS = 3;
+                for (let tentativa = 1; ; tentativa++) {
+                    try {
+                        // 1ª tentativa no socket de origem; as seguintes no socket atual (o antigo foi trocado na reconexão)
+                        const alvo = (tentativa === 1 || !global.__nazuMainSock?.__rawSendMessage) ? rawSendMessage : global.__nazuMainSock.__rawSendMessage;
+                        return await alvo(jid, content, ...rest);
+                    } catch (e) {
+                        if (!ehConexaoFechada(e) || tentativa >= MAX_TENTATIVAS) throw e;
+                        console.log(`🔁 [${new Date().toISOString()}] Envio falhou (Connection Closed); aguardando reconexão para tentar de novo (tentativa ${tentativa + 1}/${MAX_TENTATIVAS})...`);
+                        const voltou = await esperarConexaoAberta(30000);
+                        if (!voltou) { console.log(`🔁 [${new Date().toISOString()}] Conexão não voltou em 30s; desistindo do reenvio.`); throw e; }
+                    }
+                }
             };
         }
 
@@ -1469,6 +1493,12 @@ async function createBotSocket(authDir) {
                 console.log('📱 Escaneie o QR code acima (ou abra qrcode.html no Chrome) com o WhatsApp.');
             }
             if (connection === 'open') {
+                global.__nazuConnOpen = true;
+                {
+                    const agora = Date.now();
+                    const fora = global.__nazuLastCloseAt ? ((agora - global.__nazuLastCloseAt) / 1000).toFixed(1) : null;
+                    console.log(`🕒 [${new Date(agora).toISOString()}] Conexão ABERTA${fora !== null ? ` (ficou fora do ar ${fora}s; última queda: ${global.__nazuLastCloseCode ?? '?'})` : ''}`);
+                }
                 console.log(`🔄 Conexão aberta. Inicializando sistema de otimização...`);
 
                 try {
@@ -1588,6 +1618,10 @@ async function createBotSocket(authDir) {
                     504: 'Gateway Timeout WhatsApp (504)',
                 }[reason] || `Código ${reason || 'desconhecido'}`;
 
+                global.__nazuConnOpen = false;
+                global.__nazuLastCloseAt = Date.now();
+                global.__nazuLastCloseCode = reason;
+                console.log(`🕒 [${new Date(global.__nazuLastCloseAt).toISOString()}] Conexão CAIU (código ${reason})`);
                 console.log(`❌ Conexão fechada. Código: ${reason} | Motivo: ${reasonMessage} | Tentativa: ${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS}`);
 
                 try {
